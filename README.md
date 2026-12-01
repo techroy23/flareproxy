@@ -251,3 +251,7 @@ sudo kill "$(sudo cat /run/flareproxy.pid)"
 - `GOST_LOGGER_LEVEL`: GOST log verbosity; default `info`.
 
 Keep `.env` and `/etc/flareproxy/flareproxy.env` private. Do not commit either file.
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/chart?repos=techroy23/flareproxy&type=timeline&logscale&legend=bottom-right)](https://www.star-history.com/?repos=techroy23%2Fflareproxy&type=timeline&logscale=&legend=bottom-right)
