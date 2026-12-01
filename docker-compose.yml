@@ -1,0 +1,36 @@
+name: flareproxy
+
+services:
+  flareproxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: flareproxy:local
+    container_name: flareproxy
+    restart: unless-stopped
+    init: true
+    cap_add:
+      - NET_ADMIN
+    environment:
+      # This flag makes warp-cli use its documented non-interactive TOS option.
+      # Keep true only after the operator has reviewed and agreed to Cloudflare terms.
+      WARP_ACCEPT_TOS: "${WARP_ACCEPT_TOS:-true}"
+      DBUS_AUTOSTART: "true"
+      SOCKS5_PORTS: "${SOCKS5_PORTS:-1}"
+      SOCKS5_BASE_PORT: "${SOCKS5_BASE_PORT:-1180}"
+      SOCKS5_USER: "${SOCKS5_USER:?Set SOCKS5_USER in .env or your shell}"
+      SOCKS5_PASS: "${SOCKS5_PASS:?Set SOCKS5_PASS in .env or your shell}"
+      WARP_PROXY_ADDRESS: 127.0.0.1
+      WARP_PROXY_PORT: "6969"
+      SOCKS5_BIND_ADDRESS: "0.0.0.0"
+      GOST_LOGGER_LEVEL: "${GOST_LOGGER_LEVEL:-info}"
+    ports:
+      - "127.0.0.1:${SOCKS5_BASE_PORT:-1180}:${SOCKS5_BASE_PORT:-1180}"
+    volumes:
+      - warp-data:/var/lib/cloudflare-warp
+    stop_grace_period: 20s
+
+volumes:
+  warp-data:
+    # Preserve the existing WARP registration under the new project volume name.
+    name: flareproxy_warp-data
