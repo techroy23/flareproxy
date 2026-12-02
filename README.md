@@ -50,6 +50,8 @@ The console shows `INFO` and higher. Debug-level lines from `warp-svc` are filte
 
 The Compose file gives the container only the `NET_ADMIN` capability needed by WARP. It does **not** use `privileged: true`. The Docker image includes `dbus-daemon`; Compose starts a private system bus before WARP. The D-Bus socket stays inside the container and is not published. The GOST listener binds inside the container, while Docker exposes the host port only on `127.0.0.1:1180`.
 
+Compose also exposes the health endpoint at `http://127.0.0.1:8080/health`. The host binding is loopback-only. The server binds inside the container for Docker forwarding, so containers attached to the `flareproxy_default` network can also query this unauthenticated status endpoint; attach only trusted containers to that network.
+
 ### 4. Check WARP and test the proxy
 
 ```sh
@@ -77,7 +79,33 @@ You can stop it without deleting its saved WARP registration:
 docker compose down
 ```
 
-To also delete the saved WARP registration volume, use `docker compose down -v`. The next start will register WARP again.
+### Health endpoint
+
+Request the JSON health status:
+
+```sh
+curl -i http://127.0.0.1:8080/health
+```
+
+The endpoint returns HTTP `200` when WARP and GOST are healthy, or `503` when either is degraded. The JSON includes WARP and GOST status plus rolling average request rates:
+
+```json
+{
+  "status": "healthy",
+  "warp_status": "connected",
+  "gost_status": "running",
+  "average_requests_per_second": 0.0,
+  "average_requests_per_minute": 0.0,
+  "average_requests_per_hour": 0.0,
+  "average_requests_per_day": 0.0
+}
+```
+
+Each rate uses its matching rolling window: the last second, minute, hour, or day. The collector samples GOST's request counter once per second and stores one aggregate per sample, not individual request records. Seven days is capped at 604,800 sample rows; a local SQLite test with that many rows occupied about 16 MB. SQLite prunes samples older than seven days; Docker Compose stores the database in a separate `flareproxy-health-data` volume so recreating the container does not erase the rates. Until a full window of history exists, rates are normalized over the available recorded period.
+
+For a native Linux install, the health endpoint defaults to `127.0.0.1:8080`. Set `HEALTH_BIND_ADDRESS=0.0.0.0` only if you intentionally need network access and have secured that access.
+
+To delete both the saved WARP registration and health history, use `docker compose down -v`. The next start will register WARP again and begin collecting new rates.
 
 ## Option 2: Run without Docker
 
@@ -249,6 +277,10 @@ sudo kill "$(sudo cat /run/flareproxy.pid)"
 - `SOCKS5_PORTS`: number of sequential listeners; default `1`.
 - `SOCKS5_BIND_ADDRESS`: native listener address; defaults to `127.0.0.1`. Docker Compose sets the container-side listener to `0.0.0.0` and still publishes the host port on loopback only.
 - `GOST_LOGGER_LEVEL`: GOST log verbosity; default `info`.
+- `HEALTH_BIND_ADDRESS`: health HTTP bind address; defaults to `127.0.0.1`.
+- `HEALTH_PORT`: health HTTP port; default `8080`.
+- `HEALTH_DATABASE_PATH`: SQLite history database path; default `/var/lib/flareproxy/health.sqlite3`.
+- `GOST_METRICS_ADDRESS`: internal GOST metrics bind address; default `127.0.0.1:9000`. Do not publish this port.
 
 Keep `.env` and `/etc/flareproxy/flareproxy.env` private. Do not commit either file.
 

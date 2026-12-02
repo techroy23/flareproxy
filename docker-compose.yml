@@ -24,13 +24,21 @@ services:
       WARP_PROXY_PORT: "6969"
       SOCKS5_BIND_ADDRESS: "0.0.0.0"
       GOST_LOGGER_LEVEL: "${GOST_LOGGER_LEVEL:-info}"
+      GOST_METRICS_ADDRESS: "127.0.0.1:9000"
+      HEALTH_BIND_ADDRESS: "0.0.0.0"
+      HEALTH_PORT: "8080"
+      HEALTH_DATABASE_PATH: "/var/lib/flareproxy/health.sqlite3"
     ports:
       - "127.0.0.1:${SOCKS5_BASE_PORT:-1180}:${SOCKS5_BASE_PORT:-1180}"
+      - "127.0.0.1:8080:8080"
     volumes:
       - warp-data:/var/lib/cloudflare-warp
+      - flareproxy-health-data:/var/lib/flareproxy
     stop_grace_period: 20s
 
 volumes:
   warp-data:
     # Preserve the existing WARP registration under the new project volume name.
     name: flareproxy_warp-data
+  flareproxy-health-data:
+    name: flareproxy-health-data
