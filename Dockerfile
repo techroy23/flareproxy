@@ -11,8 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends dbus-daemon && 
 WORKDIR /app
 COPY app.py /app/app.py
 COPY utils/ /app/utils/
-RUN mkdir -p /run/gost /var/lib/cloudflare-warp
+RUN mkdir -p /run/gost /var/lib/cloudflare-warp /var/lib/flareproxy
 
-EXPOSE 1180
+EXPOSE 1180 8080
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["python3", "/app/app.py"]
