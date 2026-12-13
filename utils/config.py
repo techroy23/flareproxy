@@ -118,8 +118,21 @@ def build_gost_config(settings: ProxySettings) -> dict:
 def write_gost_config(settings: ProxySettings, destination_path: str) -> None:
     """Write the generated GOST configuration with owner-only permissions."""
     from pathlib import Path
+    import os
+    import tempfile
 
     config_path = Path(destination_path)
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(json.dumps(build_gost_config(settings), indent=2) + "\n")
-    config_path.chmod(0o600)
+    # Create the replacement with restrictive permissions before writing secrets.
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=config_path.parent,
+            prefix=".gost-config-", delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            temporary_file.write(json.dumps(build_gost_config(settings), indent=2) + "\n")
+        os.replace(temporary_path, config_path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)

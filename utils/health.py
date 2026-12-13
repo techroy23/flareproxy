@@ -28,10 +28,11 @@ def query_warp_status(warp_cli_binary_path: str = "warp-cli") -> str:
 
     if status_result.returncode != 0:
         return "unknown"
-    status_output = f"{status_result.stdout}\n{status_result.stderr}".lower()
-    if "connected" in status_output and "disconnected" not in status_output:
-        return "connected"
-    return "disconnected"
+    for line in status_result.stdout.splitlines():
+        label, separator, value = line.partition(":")
+        if separator and label.strip().lower() in {"status update", "status"}:
+            return "connected" if value.strip().lower() == "connected" else "disconnected"
+    return "unknown"
 
 
 def build_health_payload(
@@ -53,6 +54,35 @@ def build_health_payload(
     }
 
 
+class BoundedHealthHTTPServer(ThreadingHTTPServer):
+    """Limit simultaneous health requests and idle socket reads."""
+
+    def __init__(self, server_address, request_handler):
+        self._request_slots = threading.BoundedSemaphore(16)
+        super().__init__(server_address, request_handler)
+
+    def get_request(self):
+        request, client_address = super().get_request()
+        request.settimeout(5)
+        return request, client_address
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+
 class HealthEndpointServer:
     """Serve one JSON health route from a configurable local HTTP address."""
 
@@ -63,7 +93,7 @@ class HealthEndpointServer:
         health_payload_provider: HealthPayloadProvider,
     ) -> None:
         request_handler = self._build_request_handler(health_payload_provider)
-        self._http_server = ThreadingHTTPServer(
+        self._http_server = BoundedHealthHTTPServer(
             (bind_address, port),
             request_handler,
         )

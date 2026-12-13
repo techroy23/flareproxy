@@ -1,6 +1,11 @@
+import json
+import os
+import stat
+import tempfile
 import unittest
+from pathlib import Path
 
-from utils.config import build_gost_config, load_settings
+from utils.config import build_gost_config, load_settings, write_gost_config
 
 
 class ConfigurationTests(unittest.TestCase):
@@ -22,6 +27,22 @@ class ConfigurationTests(unittest.TestCase):
         })
         self.assertEqual(configuration["services"][0]["handler"]["chain"], "warp-chain")
         self.assertEqual(configuration["chains"][0]["hops"][0]["nodes"][0]["addr"], "127.0.0.1:6969")
+
+    def test_config_replacement_is_private_and_does_not_follow_symlink(self):
+        settings = load_settings({
+            "WARP_ACCEPT_TOS": "true", "SOCKS5_USER": "u", "SOCKS5_PASS": "p",
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "target"
+            target.write_text("unchanged")
+            config = Path(directory) / "config.json"
+            config.symlink_to(target)
+            write_gost_config(settings, str(config))
+            self.assertFalse(config.is_symlink())
+            self.assertEqual(target.read_text(), "unchanged")
+            self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o600)
+            self.assertEqual(json.loads(config.read_text()), build_gost_config(settings))
+            self.assertEqual(set(os.listdir(directory)), {"target", "config.json"})
 
     def test_uses_explicit_socks5_bind_address(self):
         settings = load_settings({

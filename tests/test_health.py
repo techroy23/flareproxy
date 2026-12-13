@@ -43,6 +43,16 @@ class HealthPayloadTests(unittest.TestCase):
             self.assertEqual(query_warp_status("warp-cli"), "connected")
             self.assertEqual(query_warp_status("warp-cli"), "disconnected")
 
+    def test_does_not_confuse_status_reason_with_connected(self):
+        with patch("utils.health.subprocess.run", return_value=Mock(
+            returncode=0, stdout="Status update: Connecting\nReason: previously connected\n", stderr=""
+        )):
+            self.assertEqual(query_warp_status(), "disconnected")
+        with patch("utils.health.subprocess.run", return_value=Mock(
+            returncode=0, stdout="No status found\n", stderr="connected"
+        )):
+            self.assertEqual(query_warp_status(), "unknown")
+
     def test_reports_warp_cli_failure_as_unknown(self):
         with patch("utils.health.subprocess.run", side_effect=OSError("not found")):
             self.assertEqual(query_warp_status("warp-cli"), "unknown")

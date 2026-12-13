@@ -36,7 +36,7 @@ chmod 600 .env
 openssl rand -hex 24
 ```
 
-Copy the random value printed by `openssl` into `SOCKS5_PASS` in `.env`. Change `SOCKS5_USER` if you want. Keep `WARP_ACCEPT_TOS=true` only after reviewing Cloudflare's terms.
+Copy the random value printed by `openssl` into `SOCKS5_PASS` in `.env`. Change `SOCKS5_USER` if you want. Set `WARP_ACCEPT_TOS=true` explicitly only after reviewing and agreeing to Cloudflare's terms. The example defaults to `false`.
 
 ### 3. Start it
 
@@ -217,7 +217,7 @@ ExecStart=/usr/bin/python3 /opt/flareproxy/app.py
 Restart=on-failure
 RestartSec=5
 UMask=0077
-TimeoutStopSec=30
+TimeoutStopSec=60
 
 [Install]
 WantedBy=multi-user.target
