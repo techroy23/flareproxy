@@ -13,8 +13,8 @@ services:
       - NET_ADMIN
     environment:
       # This flag makes warp-cli use its documented non-interactive TOS option.
-      # Keep true only after the operator has reviewed and agreed to Cloudflare terms.
-      WARP_ACCEPT_TOS: "${WARP_ACCEPT_TOS:-true}"
+      # Set true explicitly only after reviewing and agreeing to Cloudflare terms.
+      WARP_ACCEPT_TOS: "${WARP_ACCEPT_TOS:-false}"
       DBUS_AUTOSTART: "true"
       SOCKS5_PORTS: "${SOCKS5_PORTS:-1}"
       SOCKS5_BASE_PORT: "${SOCKS5_BASE_PORT:-1180}"
@@ -34,7 +34,7 @@ services:
     volumes:
       - warp-data:/var/lib/cloudflare-warp
       - flareproxy-health-data:/var/lib/flareproxy
-    stop_grace_period: 20s
+    stop_grace_period: 60s
 
 volumes:
   warp-data:
