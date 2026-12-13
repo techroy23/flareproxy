@@ -1,44 +1,149 @@
+# FlareProxy - authenticated SOCKS5 proxy through Cloudflare WARP.
+#
+# QUICK START:
+# 1. Copy .env.example to .env and review Cloudflare's terms.
+# 2. Edit .env: explicitly accept the terms and choose a strong username/password.
+# 3. Run: docker compose up -d --build
+# 4. View logs: docker compose logs -f flareproxy
+#
+# Settings written as ${VARIABLE:-default} use the value from .env or your
+# shell, falling back to the shown default when unset or empty.
+# Settings written as ${VARIABLE:?message} are required; Compose will stop
+# with the specified message if the value is missing or empty.
+# Prefer changing these configurable values in .env rather than here.
+# Do not commit .env or share it publicly.
+
+# Project name: controls Compose's project identity and default network name.
 name: flareproxy
 
 services:
   flareproxy:
+    # Build locally from the Dockerfile in this repository.
+    # No registry upload is needed. Rebuild after changing application code.
     build:
       context: .
       dockerfile: Dockerfile
     image: flareproxy:local
+
+    # Name shown in docker ps and docker logs. Change if running another
+    # instance, but also use separate ports, project names and data volumes.
     container_name: flareproxy
+
+    # Automatically restart after crashes or host/Docker restarts,
+    # unless you deliberately stopped the container.
     restart: unless-stopped
+
+    # Helps forward shutdown signals and clean up child processes.
     init: true
+
+    # WARP needs network administration inside the container.
+    # Do not remove NET_ADMIN or replace it with privileged: true.
     cap_add:
       - NET_ADMIN
+
     environment:
-      # This flag makes warp-cli use its documented non-interactive TOS option.
-      # Set true explicitly only after reviewing and agreeing to Cloudflare terms.
+      # REQUIRED: set WARP_ACCEPT_TOS=true in .env only after you have
+      # personally reviewed and agreed to Cloudflare's terms.
+      # The proxy intentionally refuses to start without this acknowledgment.
       WARP_ACCEPT_TOS: "${WARP_ACCEPT_TOS:-false}"
+
+      # Start a private D-Bus system bus inside the container for WARP.
+      # Leave enabled for Docker; no host D-Bus socket is needed.
       DBUS_AUTOSTART: "true"
+
+      # Number of consecutive SOCKS5 listeners, starting at SOCKS5_BASE_PORT.
+      # Example: 3 listeners at base port 1180 use ports 1180, 1181 and 1182.
+      # IMPORTANT: the ports section below publishes only the first listener.
+      # Add mappings for additional listeners if you need host access to them.
       SOCKS5_PORTS: "${SOCKS5_PORTS:-1}"
+
+      # First SOCKS5 listening port. Change in .env if 1180 is already in use.
+      # The first host port mapping below follows this value automatically.
+      # Avoid conflicts with internal WARP (6969), metrics (9000) and health (8080).
       SOCKS5_BASE_PORT: "${SOCKS5_BASE_PORT:-1180}"
+
+      # REQUIRED: SOCKS5 login credentials. Set these in .env, not here.
+      # Generate a strong password with: openssl rand -hex 24
+      # SOCKS5 username/password authentication does not encrypt the client
+      # connection. Use a trusted network or encrypted tunnel for remote access.
       SOCKS5_USER: "${SOCKS5_USER:?Set SOCKS5_USER in .env or your shell}"
       SOCKS5_PASS: "${SOCKS5_PASS:?Set SOCKS5_PASS in .env or your shell}"
+
+      # INTERNAL: GOST forwards proxy traffic to WARP's local SOCKS5 service.
+      # These are not client-facing ports. Keep them on container loopback
+      # and do not publish the WARP port (it bypasses GOST authentication).
       WARP_PROXY_ADDRESS: 127.0.0.1
       WARP_PROXY_PORT: "6969"
+
+      # Listen on container interfaces so Docker can forward published ports.
+      # This is NOT the host bind address; configure host exposure under ports.
+      # Changing this to 127.0.0.1 can break Docker port forwarding.
       SOCKS5_BIND_ADDRESS: "0.0.0.0"
+
+      # GOST logging level: trace, debug, info, warn, error or fatal.
+      # info is recommended for normal operation; warn reduces GOST log output.
+      # The application's console filter suppresses DEBUG/TRACE lines.
       GOST_LOGGER_LEVEL: "${GOST_LOGGER_LEVEL:-info}"
+
+      # INTERNAL: Prometheus metrics used to calculate request rates.
+      # Keep on loopback; there is no need to publish this port.
       GOST_METRICS_ADDRESS: "127.0.0.1:9000"
+
+      # Health API listens inside the container for Docker port forwarding.
+      # It returns WARP/GOST status and request rates without authentication.
+      # Keep host access restricted using the ports section below.
       HEALTH_BIND_ADDRESS: "0.0.0.0"
+
+      # Internal health HTTP port. Normally leave at 8080.
+      # To resolve a host port conflict, change the HOST port mapping below
+      # instead. If changing this internal port, update the container port too.
       HEALTH_PORT: "8080"
+
+      # SQLite database for persistent rolling request-rate history.
+      # Keep inside the mounted health data directory to retain history.
       HEALTH_DATABASE_PATH: "/var/lib/flareproxy/health.sqlite3"
+
+    # Format: HOST_IP:HOST_PORT:CONTAINER_PORT
+    # 127.0.0.1 restricts published ports to the Docker host itself.
+    # Other containers on the same Docker network can still reach listeners
+    # directly. Only attach trusted containers to that network.
+    #
+    # Do not change the host IP to 0.0.0.0 just to fix a connection problem:
+    # it publishes on all IPv4 interfaces and may expose the service publicly.
+    # Use a trusted private interface or encrypted tunnel and appropriate
+    # firewall rules if remote access is intentionally required.
     ports:
+      # SOCKS5 proxy. Default client address: 127.0.0.1:1180
+      # For multiple listeners, add one host-loopback mapping per extra port
+      # or publish a matching port range, e.g. "127.0.0.1:1180-1182:1180-1182".
       - "127.0.0.1:${SOCKS5_BASE_PORT:-1180}:${SOCKS5_BASE_PORT:-1180}"
+
+      # Health API: http://127.0.0.1:8080/health
+      # Example for a host conflict: "127.0.0.1:8081:8080"
+      # Keep this endpoint private because it has no authentication.
       - "127.0.0.1:8080:8080"
+
+    # No explicit network is configured. Compose creates its own project
+    # bridge network (normally flareproxy_default), separate from Docker's
+    # built-in bridge. Leave as-is unless you intentionally need shared access.
+    # Named volumes survive container rebuilds and normal docker compose down.
     volumes:
+      # Preserve WARP registration and avoid unnecessary re-registration.
       - warp-data:/var/lib/cloudflare-warp
+
+      # Preserve health statistics and SQLite history.
       - flareproxy-health-data:/var/lib/flareproxy
+
+    # Give the app time to stop its child processes and close health services
+    # before Docker forcibly terminates the container.
     stop_grace_period: 60s
 
+# Persistent storage managed by Docker.
+# WARNING: docker compose down -v removes these volumes and their data.
+# Do not rename existing volumes unless you intend to migrate or reset data.
 volumes:
   warp-data:
-    # Preserve the existing WARP registration under the new project volume name.
+    # Preserve the existing WARP registration under the existing volume name.
     name: flareproxy_warp-data
   flareproxy-health-data:
     name: flareproxy-health-data
