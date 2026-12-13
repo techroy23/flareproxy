@@ -1,17 +1,16 @@
 # FlareProxy - authenticated SOCKS5 proxy through Cloudflare WARP.
 #
 # QUICK START:
-# 1. Copy .env.example to .env and review Cloudflare's terms.
-# 2. Edit .env: explicitly accept the terms and choose a strong username/password.
+# 1. Review Cloudflare's terms.
+# 2. Edit the environment section below: accept the terms and set credentials.
 # 3. Run: docker compose up -d --build
 # 4. View logs: docker compose logs -f flareproxy
 #
-# Settings written as ${VARIABLE:-default} use the value from .env or your
-# shell, falling back to the shown default when unset or empty.
-# Settings written as ${VARIABLE:?message} are required; Compose will stop
-# with the specified message if the value is missing or empty.
-# Prefer changing these configurable values in .env rather than here.
-# Do not commit .env or share it publicly.
+# All Docker settings are in this file; no .env file is required.
+# Keep the configured file private (chmod 600 docker-compose.yml).
+# NEVER commit or share this file after adding real credentials.
+# If using Git for development, copy it to the ignored docker-compose.local.yml
+# and use docker compose -f docker-compose.local.yml for every Compose command.
 
 # Project name: controls Compose's project identity and default network name.
 name: flareproxy
@@ -42,10 +41,10 @@ services:
       - NET_ADMIN
 
     environment:
-      # REQUIRED: set WARP_ACCEPT_TOS=true in .env only after you have
+      # REQUIRED: change the value below to "true" only after you have
       # personally reviewed and agreed to Cloudflare's terms.
       # The proxy intentionally refuses to start without this acknowledgment.
-      WARP_ACCEPT_TOS: "${WARP_ACCEPT_TOS:-false}"
+      WARP_ACCEPT_TOS: "false"
 
       # Start a private D-Bus system bus inside the container for WARP.
       # Leave enabled for Docker; no host D-Bus socket is needed.
@@ -55,19 +54,23 @@ services:
       # Example: 3 listeners at base port 1180 use ports 1180, 1181 and 1182.
       # IMPORTANT: the ports section below publishes only the first listener.
       # Add mappings for additional listeners if you need host access to them.
-      SOCKS5_PORTS: "${SOCKS5_PORTS:-1}"
+      SOCKS5_PORTS: "1"
 
-      # First SOCKS5 listening port. Change in .env if 1180 is already in use.
-      # The first host port mapping below follows this value automatically.
+      # First SOCKS5 listening port inside the container.
+      # If you change it, update the container port mapping below to match.
+      # If only the host port is occupied, change just the host port mapping.
       # Avoid conflicts with internal WARP (6969), metrics (9000) and health (8080).
-      SOCKS5_BASE_PORT: "${SOCKS5_BASE_PORT:-1180}"
+      SOCKS5_BASE_PORT: "1180"
 
-      # REQUIRED: SOCKS5 login credentials. Set these in .env, not here.
+      # REQUIRED: fill in both empty quoted values below with your own credentials.
+      # Empty credentials cause the application to refuse startup.
       # Generate a strong password with: openssl rand -hex 24
+      # If a value contains a literal dollar sign, write $ for Compose.
+      # Never commit your real credentials to Git.
       # SOCKS5 username/password authentication does not encrypt the client
       # connection. Use a trusted network or encrypted tunnel for remote access.
-      SOCKS5_USER: "${SOCKS5_USER:?Set SOCKS5_USER in .env or your shell}"
-      SOCKS5_PASS: "${SOCKS5_PASS:?Set SOCKS5_PASS in .env or your shell}"
+      SOCKS5_USER: ""
+      SOCKS5_PASS: ""
 
       # INTERNAL: GOST forwards proxy traffic to WARP's local SOCKS5 service.
       # These are not client-facing ports. Keep them on container loopback
@@ -83,7 +86,7 @@ services:
       # GOST logging level: trace, debug, info, warn, error or fatal.
       # info is recommended for normal operation; warn reduces GOST log output.
       # The application's console filter suppresses DEBUG/TRACE lines.
-      GOST_LOGGER_LEVEL: "${GOST_LOGGER_LEVEL:-info}"
+      GOST_LOGGER_LEVEL: "info"
 
       # INTERNAL: Prometheus metrics used to calculate request rates.
       # Keep on loopback; there is no need to publish this port.
@@ -116,7 +119,7 @@ services:
       # SOCKS5 proxy. Default client address: 127.0.0.1:1180
       # For multiple listeners, add one host-loopback mapping per extra port
       # or publish a matching port range, e.g. "127.0.0.1:1180-1182:1180-1182".
-      - "127.0.0.1:${SOCKS5_BASE_PORT:-1180}:${SOCKS5_BASE_PORT:-1180}"
+      - "127.0.0.1:1180:1180"
 
       # Health API: http://127.0.0.1:8080/health
       # Example for a host conflict: "127.0.0.1:8081:8080"

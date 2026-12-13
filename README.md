@@ -31,12 +31,16 @@ docker compose version
 From the project folder:
 
 ```sh
-cp .env.example .env
-chmod 600 .env
+chmod 600 docker-compose.yml
 openssl rand -hex 24
+nano docker-compose.yml
 ```
 
-Copy the random value printed by `openssl` into `SOCKS5_PASS` in `.env`. Change `SOCKS5_USER` if you want. Set `WARP_ACCEPT_TOS=true` explicitly only after reviewing and agreeing to Cloudflare's terms. The example defaults to `false`.
+All Docker configuration is in `docker-compose.yml`; no `.env` file is required. In the commented `environment` section, fill in `SOCKS5_USER` and paste the random password from `openssl` into `SOCKS5_PASS`. Change `WARP_ACCEPT_TOS` to `"true"` only after reviewing and agreeing to Cloudflare's terms. The shipped file defaults to `"false"` and empty credentials, so the application refuses to start until configured.
+
+If upgrading from the old version, transfer your settings from the old `.env` into the Compose file before recreating the container. If changing the internal SOCKS5 port, update the container-side port mapping too.
+
+**Keep your configured Compose file private. Never commit it with real credentials.** If you develop with Git or regularly pull updates, you can instead copy the unconfigured file to the ignored `docker-compose.local.yml`, set its permissions to 600, and edit that copy. Use `docker compose -f docker-compose.local.yml` instead of `docker compose` in every command below. Review upstream configuration changes when updating your local copy.
 
 ### 3. Start it
 
@@ -58,7 +62,7 @@ Compose also exposes the health endpoint at `http://127.0.0.1:8080/health`. The 
 docker compose exec flareproxy warp-cli --accept-tos status
 ```
 
-Look for `Connected` and `Network: healthy`. Then test an HTTPS request. Replace the sample credentials with the values in your `.env`:
+Look for `Connected` and `Network: healthy`. Then test an HTTPS request. Replace the sample credentials with the values in your configured Compose file:
 
 ```sh
 curl --socks5-hostname 'USER:PASSWORD@127.0.0.1:1180' \
@@ -156,17 +160,24 @@ From the project folder, copy the application files to `/opt/flareproxy`, then c
 sudo install -d -m 755 /opt/flareproxy
 sudo cp -a app.py utils /opt/flareproxy/
 sudo install -d -m 700 /etc/flareproxy
-sudo install -m 600 .env.example /etc/flareproxy/flareproxy.env
+sudo sh -c 'test -e /etc/flareproxy/flareproxy.env || install -m 600 /dev/null /etc/flareproxy/flareproxy.env'
 sudo nano /etc/flareproxy/flareproxy.env
 ```
 
-Set a real `SOCKS5_USER` and a strong `SOCKS5_PASS`. You can create a password with `openssl rand -hex 24`. Keep:
+For native Linux only, fill in the root-owned environment file with the settings below. Set your own username and a strong password (generate one with `openssl rand -hex 24`). Use shell-compatible values because the foreground example sources this file. Change the terms setting to true only after reviewing and accepting Cloudflare's terms.
 
 ```ini
-WARP_ACCEPT_TOS=true
+WARP_ACCEPT_TOS=false
+SOCKS5_USER=
+SOCKS5_PASS=
 SOCKS5_BASE_PORT=1180
 SOCKS5_PORTS=1
 SOCKS5_BIND_ADDRESS=127.0.0.1
+GOST_LOGGER_LEVEL=info
+HEALTH_BIND_ADDRESS=127.0.0.1
+HEALTH_PORT=8080
+HEALTH_DATABASE_PATH=/var/lib/flareproxy/health.sqlite3
+GOST_METRICS_ADDRESS=127.0.0.1:9000
 ```
 
 `SOCKS5_BIND_ADDRESS=127.0.0.1` keeps the native proxy reachable only from this machine. Do not change it to `0.0.0.0` unless you intentionally want network access and have independently secured that access.
@@ -282,7 +293,7 @@ sudo kill "$(sudo cat /run/flareproxy.pid)"
 - `HEALTH_DATABASE_PATH`: SQLite history database path; default `/var/lib/flareproxy/health.sqlite3`.
 - `GOST_METRICS_ADDRESS`: internal GOST metrics bind address; default `127.0.0.1:9000`. Do not publish this port.
 
-Keep `.env` and `/etc/flareproxy/flareproxy.env` private. Do not commit either file.
+Keep the configured Docker Compose file and the native-only `/etc/flareproxy/flareproxy.env` private. Do not commit real credentials. The legacy `.env` file is no longer used by Docker configuration.
 
 ## Star History
 
